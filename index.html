@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>初一基础自测与陪学工具箱（离线可用）</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --primary-light: #eff6ff;
+      --accent: #059669;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    /* 手机点按优化：去掉点按延迟和双击缩放，避免“点了没反应” */
+    button, select, input, textarea { touch-action: manipulation; }
+    .tab-btn, .btn { -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    .lbl { font-size: 14px; }
+    #voice-status { margin: 2px 0 10px; }
+    #wx-tip { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
+    /* 苹果手机不支持 window.print()，改用屏上打印预览：显示卷子内容，用户用系统分享菜单打印/存 PDF */
+    #preview-bar { display: none; position: sticky; top: 0; z-index: 50; background: #1e40af; color: #fff; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+    body.preview-mode #preview-bar { display: block; }
+    body.preview-mode #app-shell { display: none !important; }
+    body.preview-mode #print-area { display: block !important; padding: 16px; background: #fff; color: #000; font-size: 14px; }
+    body.preview-mode .p-title { font-size: 18px; font-weight: 800; text-align: center; margin-bottom: 4px; }
+    body.preview-mode .p-sub { font-size: 12px; color: #444; text-align: center; margin-bottom: 10px; border-bottom: 1px solid #999; padding-bottom: 6px; }
+    body.preview-mode .p-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-bottom: 10px; }
+    body.preview-mode .p-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    body.preview-mode .p-table th, body.preview-mode .p-table td { border: 1px solid #666; padding: 5px 7px; text-align: left; }
+    body.preview-mode .p-table th { background: #f1f5f9; }
+    body.preview-mode .p-math-card { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 7px 9px; margin-bottom: 8px; }
+    body.preview-mode .p-math-q { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    body.preview-mode .p-math-space { height: 74px; }
+    body.preview-mode .p-q { margin-bottom: 10px; font-size: 14px; }
+    body.preview-mode .p-line { border-bottom: 1px solid #666; height: 20px; margin-top: 4px; }
+    body.preview-mode .p-cut { border-top: 1px dashed #666; margin: 12px 0 8px; padding-top: 6px; font-size: 12px; color: #555; text-align: center; }
+    body.preview-mode .p-ans-box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 12.5px; line-height: 1.55; border-radius: 6px; }
+    @media (max-width: 640px) { body.preview-mode .p-grid-2 { grid-template-columns: 1fr; } }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #1d4ed8, #2563eb 60%, #0ea5e9);
+      color: #fff;
+      padding: 20px 16px 16px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(37, 99, 235, 0.2);
+    }
+    header h1 { margin: 0 0 6px; font-size: 22px; }
+    header p { margin: 0; font-size: 13px; opacity: 0.92; }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 12px 8px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 18px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      margin-bottom: 16px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    select, input[type="text"], input[type="number"], textarea {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+    }
+    .stage-box {
+      background: var(--primary-light);
+      border: 2px dashed #93c5fd;
+      border-radius: 14px;
+      padding: 28px 18px;
+      text-align: center;
+      margin: 14px 0;
+      min-height: 180px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .big-word {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .meaning {
+      font-size: 18px;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+    .sub-tip {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-ok { background: #d1fae5; color: #065f46; }
+
+    .word-list-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .word-chip {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+    }
+    .word-chip.wrong { border-color: #fca5a5; background: #fef2f2; }
+
+    .flashcard {
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.15s;
+    }
+    .flashcard:hover { transform: translateY(-2px); }
+    .qa-title { font-size: 20px; font-weight: 700; color: #0f172a; }
+    .qa-ans {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid #bfdbfe;
+      font-size: 16px;
+      color: #065f46;
+      font-weight: 600;
+      display: none;
+    }
+    .qa-ans.shown { display: block; }
+
+    .math-list { display: flex; flex-direction: column; gap: 10px; }
+    .math-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #f8fafc;
+    }
+    .math-q { font-size: 18px; font-weight: 700; font-family: "Consolas", monospace; }
+    .math-feedback { font-size: 13px; font-weight: 600; min-width: 140px; }
+    .ok-text { color: var(--accent); }
+    .err-text { color: var(--danger); }
+
+    textarea { width: 100%; min-height: 90px; }
+    .hidden { display: none; }
+    .print-only { display: none; }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 12px 16px 28px;
+    }
+    @page { size: A4; margin: 10mm; }
+    @media print {
+      body { background: #fff; color: #000; margin: 0; }
+      #app-shell { display: none !important; }
+      #print-area { display: block !important; padding: 0; font-size: 13px; }
+      .p-title { font-size: 17px; font-weight: 800; text-align: center; margin-bottom: 4px; }
+      .p-sub { font-size: 11px; color: #444; text-align: center; margin-bottom: 10px; border-bottom: 1px solid #999; padding-bottom: 6px; }
+      .p-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-bottom: 10px; }
+      .p-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .p-table th, .p-table td { border: 1px solid #666; padding: 5px 7px; text-align: left; }
+      .p-table th { background: #f1f5f9; }
+      .p-math-card { border: 1px dashed #cbd5e1; border-radius: 6px; padding: 7px 9px; page-break-inside: avoid; }
+      .p-math-q { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+      .p-math-space { height: 74px; }
+      .p-q { margin-bottom: 10px; font-size: 13px; page-break-inside: avoid; }
+      .p-line { border-bottom: 1px solid #666; height: 20px; margin-top: 4px; }
+      .p-cut { border-top: 1px dashed #666; margin: 12px 0 8px; padding-top: 6px; font-size: 11px; color: #555; text-align: center; }
+      .p-ans-box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 8px 10px; font-size: 11.5px; line-height: 1.55; border-radius: 6px; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="js-required-tip" style="background:#fef2f2;border:2px solid #fca5a5;color:#991b1b;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:12px;">⚠️ 请用浏览器打开本页才能使用：点按切换、语音听写、打印都需要浏览器运行代码。直接在手机“文件”里点开只能看，不能操作。请打开卖家给你的浏览器链接，或把文件发到电脑上用浏览器打开。</div>
+  <noscript><div style="background:#fef2f2;border:2px solid #fca5a5;color:#991b1b;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;margin:12px;">本页需要在浏览器中打开才能使用：请打开卖家给你的浏览器链接，或在电脑浏览器中打开本文件。</div></noscript>
+  <div id="preview-bar">
+    <div id="preview-bar-text"></div>
+    <div style="margin-top:8px;"><button class="btn" style="background:#fff;color:#1e40af;" onclick="exitPrintPreview()">返回继续练习</button></div>
+  </div>
+  <div id="app-shell">
+  <header>
+    <h1>初一基础自测与陪学工具箱</h1>
+    <p>基础练习 · 内置主题词汇和示例考点，可自定义导入；非同步教材题库</p>
+  </header>
+
+  <div class="container">
+    <div id="wx-tip" class="hidden">当前是在微信/QQ里打开本页，语音会被屏蔽，切换也可能不灵。请点右上角“···”，选择“在浏览器打开”（苹果用 Safari，安卓用 Chrome），再使用听写和切换功能。</div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('eng', this)">1. 英语语音听写</button>
+      <button class="tab-btn" onclick="switchTab('minor', this)">2. 小四门抽背</button>
+      <button class="tab-btn" onclick="switchTab('math', this)">3. 数学每日计算</button>
+    </div>
+
+    <section id="panel-eng" class="panel active">
+      <div class="card">
+        <div class="row">
+          <span class="lbl">单元词库：</span>
+          <select id="eng-unit" onchange="loadEngUnit()"></select>
+          <span class="lbl">间隔(秒)：</span>
+          <select id="eng-interval">
+            <option value="3">3秒</option>
+            <option value="5" selected>5秒</option>
+            <option value="8">8秒</option>
+          </select>
+          <span class="lbl">连读次数：</span>
+          <select id="eng-repeat">
+            <option value="1">1遍</option>
+            <option value="2" selected>2遍</option>
+            <option value="3">3遍</option>
+          </select>
+          <button class="btn btn-outline" onclick="toggleEngWrongOnly()" id="btn-eng-wrong-only">仅练错词 (0)</button>
+        </div>
+
+        <div class="row">
+          <button class="btn btn-primary" onclick="speakCurrentWord()">朗读当前词</button>
+          <button class="btn btn-outline" onclick="testVoice()">测试语音</button>
+          <button class="btn btn-accent" onclick="toggleAutoDictation()" id="btn-auto-play">开始自动报听写</button>
+          <button class="btn btn-outline" onclick="prevWord()">上一个</button>
+          <button class="btn btn-outline" onclick="nextWord()">下一个</button>
+          <button class="btn btn-outline" onclick="toggleMaskWord()" id="btn-mask-word">隐藏英文(听写模式)</button>
+          <button class="btn btn-danger" onclick="toggleCurrentWrong()">标为错词 / 移出</button>
+          <button class="btn btn-warn" onclick="printEngSheet()">打印纸质默写卷(不碰手机)</button>
+        </div>
+
+        <div class="sub-tip" id="voice-status">正在检测本机语音…</div>
+        <div class="stage-box">
+          <span class="badge" id="eng-progress">1 / 10</span>
+          <div class="big-word" id="eng-word">greet</div>
+          <div class="meaning" id="eng-meaning">v. 招呼；问候</div>
+          <div class="sub-tip" id="eng-tip">点击“朗读当前词”或“开始自动报听写”，孩子拿纸笔默写后核对</div>
+        </div>
+
+        <div class="row" style="justify-content: space-between;">
+          <strong>本组词表（点击任意词可跳过去朗读）</strong>
+          <button class="btn btn-outline" onclick="toggleBox('eng-custom-box')">+ 导入课本新单词</button>
+        </div>
+        <div id="eng-custom-box" class="hidden" style="margin-bottom:12px;">
+          <p class="sub-tip">每行一个，格式：<code>英文 | 中文意思</code>（例如：<code>mistake | n. 错误；失误</code>）</p>
+          <textarea id="eng-custom-input" placeholder="conversation | n. 谈话；交谈&#10;information | n. 信息；消息"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-primary" onclick="saveCustomWords()">保存并替换“自定义单元”</button>
+          </div>
+        </div>
+        <div id="eng-word-grid" class="word-list-grid"></div>
+      </div>
+    </section>
+
+    <section id="panel-minor" class="panel">
+      <div class="card">
+        <div class="row">
+          <span class="lbl">选择科目：</span>
+          <select id="minor-subject" onchange="loadMinorCards()">
+            <option value="all">全部小四门</option>
+            <option value="道法">道德与法治</option>
+            <option value="历史">历史</option>
+            <option value="生物">生物</option>
+            <option value="地理">地理</option>
+            <option value="自定义">自定义抽背卡</option>
+          </select>
+          <button class="btn btn-outline" onclick="toggleMinorNeedReview()" id="btn-minor-review">仅看未记住 (0)</button>
+          <button class="btn btn-outline" onclick="toggleBox('minor-custom-box')">+ 导入老师划的重点</button>
+          <button class="btn btn-warn" onclick="printMinorSheet()">打印纸质抽背卷(不碰手机)</button>
+        </div>
+
+        <div id="minor-custom-box" class="hidden" style="margin-bottom:12px;">
+          <p class="sub-tip">每行一题，格式：<code>问题 | 答案要点</code></p>
+          <textarea id="minor-custom-input" placeholder="七大洲中面积最大和最小的分别是？ | 亚洲最大，大洋洲最小"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-primary" onclick="saveCustomMinor()">保存自定义考点</button>
+          </div>
+        </div>
+
+        <div class="stage-box flashcard" onclick="flipMinorCard()">
+          <span class="badge" id="minor-badge">历史 · 1 / 8</span>
+          <div class="qa-title" id="minor-q" style="margin-top:10px;">点击卡片查看答案</div>
+          <div class="qa-ans" id="minor-a"></div>
+          <div class="sub-tip" style="margin-top:12px;">（点击卡片空白处翻面显示/隐藏答案）</div>
+        </div>
+
+        <div class="row" style="justify-content: center;">
+          <button class="btn btn-outline" onclick="prevMinor()">上一题</button>
+          <button class="btn btn-accent" onclick="markMinor(true)">记住了</button>
+          <button class="btn btn-warn" onclick="markMinor(false)">没记住（加入强化）</button>
+          <button class="btn btn-outline" onclick="nextMinor()">下一题</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-math" class="panel">
+      <div class="card">
+        <div class="row">
+          <span class="lbl">题型：</span>
+          <select id="math-type">
+            <option value="rational">有理数混合计算</option>
+            <option value="equation">一元一次方程（求 x）</option>
+            <option value="algebra">整式合并同类项（求系数）</option>
+          </select>
+          <span class="lbl">题量：</span>
+          <select id="math-count">
+            <option value="5" selected>5题（每日小测）</option>
+            <option value="10">10题（强化训练）</option>
+          </select>
+          <button class="btn btn-primary" onclick="generateMathSet()">生成新试卷</button>
+          <button class="btn btn-accent" onclick="gradeMathSet()">提交批改</button>
+          <button class="btn btn-warn" onclick="printMathSheet()">打印纸质小测卷(不碰手机)</button>
+          <span class="badge badge-warn" id="math-timer">用时：00:00</span>
+          <span class="badge badge-ok" id="math-score">尚未批改</span>
+        </div>
+
+        <div id="math-list" class="math-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    提示：手动标记的错词、待复习考点和自定义题库尝试保存在当前浏览器。请在系统浏览器（苹果 Safari / 安卓 Chrome）中打开本页，微信/QQ 里打开语音会被屏蔽。
+  </footer>
+  </div>
+  <div id="print-area" class="print-only"></div>
+
+  <script>
+    function escHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function switchTab(name, btn) {
+      if(name!=='eng')stopAutoDictation();
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('panel-' + name).classList.add('active');
+      btn.classList.add('active');
+    }
+    function toggleBox(id) {
+      document.getElementById(id).classList.toggle('hidden');
+    }
+
+    function readSaved(key) { try { const x=JSON.parse(localStorage.getItem(key)||'[]'); return Array.isArray(x)?x:[]; } catch(e){ return []; } }
+    function saveSaved(key,value) { try { localStorage.setItem(key,JSON.stringify(value)); } catch(e){ document.querySelector('footer').textContent='本浏览器无法保存记录；本次仍可练习，关闭后记录可能丢失。'; } }
+    const DEFAULT_ENG_UNITS = {
+      "主题1 交友与问候": [
+        { w: "greet", m: "v. 招呼；问候" },
+        { w: "each other", m: "pron. 互相；彼此" },
+        { w: "full name", m: "n. 全名" },
+        { w: "classmate", m: "n. 同班同学" },
+        { w: "mistake", m: "n. 错误；失误" },
+        { w: "country", m: "n. 国家" },
+        { w: "hobby", m: "n. 业余爱好" },
+        { w: "information", m: "n. 信息；消息" },
+        { w: "would like", m: "愿意；想要" },
+        { w: "make friends", m: "交朋友" }
+      ],
+      "主题2 家庭与日常": [
+        { w: "mean", m: "v. 意思是；打算" },
+        { w: "husband", m: "n. 丈夫" },
+        { w: "spend", m: "v. 花（时间、钱等）" },
+        { w: "really", m: "adv. 非常；确实" },
+        { w: "activity", m: "n. 活动" },
+        { w: "different", m: "adj. 不同的" },
+        { w: "together", m: "adv. 在一起；共同" },
+        { w: "handsome", m: "adj. 英俊的" },
+        { w: "have fun", m: "玩得高兴" },
+        { w: "next to", m: "紧邻；在……近旁" }
+      ],
+      "主题3 校园与学科": [
+        { w: "building", m: "n. 建筑物；房子" },
+        { w: "important", m: "adj. 重要的" },
+        { w: "notice", m: "n. 通知；注意 v. 注意到" },
+        { w: "special", m: "adj. 特别的；特殊的" },
+        { w: "delicious", m: "adj. 美味的" },
+        { w: "biology", m: "n. 生物学" },
+        { w: "geography", m: "n. 地理（学）" },
+        { w: "history", m: "n. 历史；历史课" },
+        { w: "remember", m: "v. 记住；记起" },
+        { w: "be good at", m: "擅长" }
+      ],
+"主题4 时间与生活": [{"w": "usually", "m": "通常"}, {"w": "often", "m": "经常"}, {"w": "sometimes", "m": "有时"}, {"w": "always", "m": "总是"}, {"w": "early", "m": "早"}, {"w": "late", "m": "迟"}, {"w": "breakfast", "m": "早餐"}, {"w": "weekend", "m": "周末"}, {"w": "exercise", "m": "锻炼"}, {"w": "finish", "m": "完成"}],
+"主题5 食物与购物": [{"w": "vegetable", "m": "蔬菜"}, {"w": "fruit", "m": "水果"}, {"w": "tomato", "m": "西红柿"}, {"w": "potato", "m": "土豆"}, {"w": "healthy", "m": "健康的"}, {"w": "hungry", "m": "饥饿的"}, {"w": "price", "m": "价格"}, {"w": "buy", "m": "购买"}, {"w": "cheap", "m": "便宜的"}, {"w": "expensive", "m": "昂贵的"}],
+"主题6 兴趣与交流": [{"w": "music", "m": "音乐"}, {"w": "draw", "m": "绘画"}, {"w": "swim", "m": "游泳"}, {"w": "practice", "m": "练习"}, {"w": "join", "m": "加入"}, {"w": "question", "m": "问题"}, {"w": "answer", "m": "回答"}, {"w": "helpful", "m": "有帮助的"}, {"w": "enjoy", "m": "喜欢"}, {"w": "share", "m": "分享"}]
+    };
+
+    let engWrongSet = new Set(readSaved('chuyi_eng_wrong'));
+    let customWords = readSaved('chuyi_eng_custom');
+    let engCurrentList = [];
+    let engIdx = 0;
+    let engMasked = false;
+    let engWrongOnly = false;
+    let autoTimer = null;
+
+    function initEngSelect() {
+      const sel = document.getElementById('eng-unit');
+      sel.innerHTML = '';
+      Object.keys(DEFAULT_ENG_UNITS).forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u;
+        opt.textContent = u;
+        sel.appendChild(opt);
+      });
+      if (customWords.length > 0) {
+        const opt = document.createElement('option');
+        opt.value = 'CUSTOM';
+        opt.textContent = `自定义单元 (${customWords.length}词)`;
+        sel.appendChild(opt);
+      }
+      loadEngUnit();
+    }
+
+    function loadEngUnit() {
+      stopAutoDictation();
+      const unitKey = document.getElementById('eng-unit').value;
+      const base = unitKey === 'CUSTOM' ? customWords : (DEFAULT_ENG_UNITS[unitKey] || []);
+      engCurrentList = engWrongOnly ? base.filter(item => engWrongSet.has(item.w)) : [...base];
+
+      engIdx = 0;
+      renderEngStage();
+      renderEngGrid();
+      updateEngWrongBtn();
+    }
+
+    function updateEngWrongBtn() {
+      document.getElementById('btn-eng-wrong-only').textContent = `仅练错词（全部主题共 ${engWrongSet.size}）`;
+    }
+
+    function renderEngStage() {
+      const wordEl = document.getElementById('eng-word');
+      const meanEl = document.getElementById('eng-meaning');
+      const progEl = document.getElementById('eng-progress');
+      if (engCurrentList.length === 0) {
+        progEl.textContent = '0 / 0';
+        wordEl.textContent = '暂无单词';
+        meanEl.textContent = '';
+        return;
+      }
+      const item = engCurrentList[engIdx];
+      const isWrong = engWrongSet.has(item.w);
+      progEl.textContent = `${engIdx + 1} / ${engCurrentList.length}` + (isWrong ? ' · 错词本' : '');
+      wordEl.textContent = engMasked ? '●●●●●●（听写中）' : item.w;
+      meanEl.textContent = item.m;
+    }
+
+    function renderEngGrid() {
+      const grid = document.getElementById('eng-word-grid');
+      grid.innerHTML = '';
+      engCurrentList.forEach((item, i) => {
+        const div = document.createElement('div');
+        div.className = 'word-chip' + (engWrongSet.has(item.w) ? ' wrong' : '');
+        div.style.cursor = 'pointer';
+        div.onclick = () => { stopAutoDictation(); engIdx = i; renderEngStage(); speakCurrentWord(); };
+        div.innerHTML = `<span><strong>${engMasked ? '****' : escHtml(item.w)}</strong><br><small style="color:#64748b">${escHtml(item.m)}</small></span><span>${engWrongSet.has(item.w) ? '错' : '▶'}</span>`;
+        grid.appendChild(div);
+      });
+    }
+
+    /* ===== 手机语音引擎：解决手机上没声、播一半卡住的问题 ===== */
+    const TTS = { voices: [], voice: null, ready: false, unlocked: false, token: 0 };
+
+    function pickEnglishVoice(list) {
+      if (!list.length) return null;
+      const lower = s => (s || '').toLowerCase();
+      const isEn = v => /^en([-_]|$)/i.test(v.lang || '');
+      const en = list.filter(isEn);
+      const pool = en.length ? en : list;
+      const prefer = ['google us english', 'samantha', 'daniel', 'aaron', 'en-us', 'en_us'];
+      for (const p of prefer) {
+        const v = pool.find(v => lower(v.name).includes(p) || lower(v.lang).includes(p));
+        if (v) return v;
+      }
+      return pool.find(v => /^en-us/i.test(v.lang || '')) || pool[0];
+    }
+
+    function refreshVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const list = window.speechSynthesis.getVoices() || [];
+      if (!list.length) return;
+      TTS.voices = list;
+      TTS.voice = pickEnglishVoice(list);
+      TTS.ready = true;
+      updateVoiceStatus();
+    }
+
+    function updateVoiceStatus() {
+      const el = document.getElementById('voice-status');
+      if (!el) return;
+      if (!('speechSynthesis' in window)) {
+        el.textContent = '本浏览器不支持语音，请用系统浏览器（苹果 Safari / 安卓 Chrome）打开本页。';
+        return;
+      }
+      if (!TTS.ready) {
+        el.textContent = '正在加载本机英语语音…（若一直无声，请在系统设置中下载英语语音包）';
+        return;
+      }
+      el.textContent = '语音就绪：' + (TTS.voice ? (TTS.voice.name + '（' + TTS.voice.lang + '）') : '系统默认英语语音') + '。点“测试语音”先试一声。';
+    }
+
+    /* 苹果手机要求：第一次出声必须由手指点按触发，且要先“解锁” */
+    function unlockSpeech() {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        if (!TTS.unlocked) { TTS.unlocked = true; window.speechSynthesis.cancel(); }
+      } catch (e) {}
+    }
+    document.addEventListener('pointerdown', unlockSpeech, { passive: true });
+    document.addEventListener('touchstart', unlockSpeech, { passive: true });
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = refreshVoices;
+      refreshVoices();
+      setTimeout(refreshVoices, 800);
+      setTimeout(refreshVoices, 2500);
+    }
+
+    /* 一次只播一句：苹果排队播经常丢音，onend 不触发还会卡死，用看门狗兜底 */
+    function speakOne(text, done) {
+      let finished = false;
+      const finish = (ok) => { if (finished) return; finished = true; if (done) done(ok); };
+      if (!('speechSynthesis' in window)) { finish(false); return; }
+      unlockSpeech();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.88;
+      utter.pitch = 1;
+      if (TTS.voice) utter.voice = TTS.voice;
+      const maxWait = Math.max(4000, text.length * 600 + 2000);
+      let watchdog = setTimeout(() => { try { window.speechSynthesis.cancel(); } catch (e) {} finish(false); }, maxWait);
+      utter.onend = () => { clearTimeout(watchdog); finish(true); };
+      utter.onerror = () => { clearTimeout(watchdog); finish(false); };
+      try { window.speechSynthesis.speak(utter); } catch (e) { clearTimeout(watchdog); finish(false); }
+    }
+
+    function speakText(text, times) {
+      const tip = document.getElementById('eng-tip');
+      if (!('speechSynthesis' in window)) {
+        tip.textContent = '当前浏览器不支持语音播报，请换用 Chrome / Edge / 系统自带浏览器。';
+        return;
+      }
+      if (!TTS.ready) refreshVoices();
+      const myToken = ++TTS.token;
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      let n = 0;
+      const step = () => {
+        if (myToken !== TTS.token) return;
+        if (n >= times) return;
+        n++;
+        /* 停一下再播：苹果上 cancel 和 speak 贴太紧会把新播的也取消掉 */
+        setTimeout(() => {
+          if (myToken !== TTS.token) return;
+          speakOne(text, (ok) => {
+            if (myToken !== TTS.token) return;
+            if (!ok && n === 1) {
+              tip.textContent = '没有听到声音？请检查手机是否静音，并确认系统已安装英语语音；也可点“测试语音”再试。';
+            }
+            setTimeout(step, 150);
+          });
+        }, n === 1 ? 90 : 0);
+      };
+      step();
+    }
+
+    function testVoice() {
+      const tip = document.getElementById('eng-tip');
+      if (!('speechSynthesis' in window)) {
+        tip.textContent = '本浏览器不支持语音，请用系统浏览器打开。';
+        updateVoiceStatus();
+        return;
+      }
+      refreshVoices();
+      tip.textContent = '正在测试语音，请注意听…';
+      speakOne('greet', (ok) => {
+        tip.textContent = ok
+          ? '语音正常，你刚才听到的是 greet。没听到请检查静音键和音量。'
+          : '没有出声：可能本机未安装英语语音。请到系统设置中下载英语语音包，或换系统浏览器再试。';
+        updateVoiceStatus();
+      });
+    }
+
+    function speakCurrentWord() {
+      if(autoActive)stopAutoDictation();
+      if (!engCurrentList.length) return;
+      const times = parseInt(document.getElementById('eng-repeat').value, 10) || 1;
+      speakText(engCurrentList[engIdx].w, times);
+    }
+
+    function nextWord() {
+      stopAutoDictation();
+      if (!engCurrentList.length) return;
+      engIdx = (engIdx + 1) % engCurrentList.length;
+      renderEngStage();
+      speakCurrentWord();
+    }
+
+    function prevWord() {
+      stopAutoDictation();
+      if (!engCurrentList.length) return;
+      engIdx = (engIdx - 1 + engCurrentList.length) % engCurrentList.length;
+      renderEngStage();
+      speakCurrentWord();
+    }
+
+    function toggleMaskWord() {
+      engMasked = !engMasked;
+      document.getElementById('btn-mask-word').textContent = engMasked ? '显示英文(核对答案)' : '隐藏英文(听写模式)';
+      renderEngStage();
+      renderEngGrid();
+    }
+
+    function toggleCurrentWrong() {
+      if (!engCurrentList.length) return;
+      const w = engCurrentList[engIdx].w;
+      if (engWrongSet.has(w)) engWrongSet.delete(w);
+      else engWrongSet.add(w);
+      saveSaved('chuyi_eng_wrong', [...engWrongSet]);
+      if (engWrongOnly) { loadEngUnit(); return; }
+      updateEngWrongBtn();
+      renderEngStage();
+      renderEngGrid();
+    }
+
+    function toggleEngWrongOnly() {
+      engWrongOnly = !engWrongOnly;
+      const btn = document.getElementById('btn-eng-wrong-only');
+      btn.classList.toggle('btn-warn', engWrongOnly);
+      loadEngUnit();
+    }
+
+    function stopAutoDictation() {
+      autoActive = false;
+      TTS.token++;
+      if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+      if (autoTimer) {
+        clearTimeout(autoTimer);
+        autoTimer = null;
+      }
+      const btn = document.getElementById('btn-auto-play');
+      if (btn) btn.textContent = '开始自动报听写';
+    }
+
+    let autoActive = false;
+    function toggleAutoDictation() {
+      if (autoActive) { stopAutoDictation(); return; }
+      if (!engCurrentList.length) return;
+      if (!('speechSynthesis' in window)) { document.getElementById('eng-tip').textContent = '此浏览器不支持语音；请使用电脑 Chrome/Edge 或手机系统浏览器。'; return; }
+      autoActive = true;
+      document.getElementById('btn-auto-play').textContent = '暂停自动报听写';
+      const sec = Number(document.getElementById('eng-interval').value) || 5;
+      const times = Number(document.getElementById('eng-repeat').value) || 1;
+      const myToken = TTS.token;
+      function playWord() {
+        if (!autoActive || myToken !== TTS.token) return;
+        const word = engCurrentList[engIdx].w;
+        let left = times;
+        const one = () => {
+          if (!autoActive || myToken !== TTS.token) return;
+          speakOne(word, (ok) => {
+            if (!autoActive || myToken !== TTS.token) return;
+            if (!ok) { stopAutoDictation(); document.getElementById('eng-tip').textContent = '语音播报失败，请检查系统英语语音或改用其他浏览器。'; return; }
+            if (--left > 0) { setTimeout(one, 150); return; }
+            autoTimer = setTimeout(() => {
+              if (!autoActive || myToken !== TTS.token) return;
+              if (engIdx >= engCurrentList.length - 1) { stopAutoDictation(); document.getElementById('eng-tip').textContent = '本组听写完成，请核对答案。'; return; }
+              engIdx++; renderEngStage(); playWord();
+            }, sec * 1000);
+          });
+        };
+        one();
+      }
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      setTimeout(playWord, 100);
+    }
+
+    function saveCustomWords() {
+      const raw = document.getElementById('eng-custom-input').value.trim();
+      if (!raw) return;
+      const list = raw.split('\n').map(line => {
+        const parts = line.split('|');
+        return { w: (parts[0] || '').trim(), m: (parts[1] || '').trim() };
+      }).filter(x => x.w);
+      if (!list.length) return;
+      if(customWords.length && !confirm("替换原有自定义词表？建议先保留原始文本。")) return;
+      customWords = list;
+      saveSaved('chuyi_eng_custom', customWords);
+      initEngSelect();
+      document.getElementById('eng-unit').value = 'CUSTOM';
+      loadEngUnit();
+      toggleBox('eng-custom-box');
+    }
+
+    const DEFAULT_MINOR_CARDS = [
+      { id: 'df1', s: '道法', q: '中学时代对我们成长的独特意义是什么？', a: '中学阶段为我们的一生奠定重要基础，见证着我们从少年到青年的生命进阶（新起点、新机会、新要求）。' },
+      { id: 'df2', s: '道法', q: '如何学会学习？（三大要点）', a: '① 发现并保持对学习的兴趣；② 掌握科学的学习方法；③ 善于运用不同的学习方式（自主、合作、探究）。' },
+      { id: 'ls1', s: '历史', q: '元谋人遗址位于哪里？通常认为距今约多少年？', a: '云南元谋县；距今约170万年（传统教材常见表述）。' },
+      { id: 'ls2', s: '历史', q: '河姆渡人与半坡人的房屋样式和主要农作物分别是什么？', a: '河姆渡人（长江流域）：干栏式建筑、种植水稻；半坡人（黄河流域）：半地穴式圆形房屋、种植粟。' },
+      { id: 'ls3', s: '历史', q: '秦始皇巩固统一的三大措施（文字、货币、度量衡）？', a: '统一文字为小篆；统一货币为圆形方孔半两钱；统一度量衡。' },
+      { id: 'sw1', s: '生物', q: '使用显微镜观察时，物像偏左下方，应向哪个方向移动玻片才能移到视野中央？', a: '向左下方移动（口诀：偏哪往哪移，因为显微镜成倒像）。' },
+      { id: 'sw2', s: '生物', q: '植物细胞有而动物细胞没有的三种结构是什么？', a: '细胞壁、液泡、叶绿体（注：不是所有植物细胞都有叶绿体，如根尖细胞没有）。' },
+      { id: 'dl1', s: '地理', q: '地图的“三要素”是什么？', a: '方向、比例尺、图例和注记。' },
+      { id: 'dl2', s: '地理', q: '东西半球的分界线为什么不是 0° 和 180° 经线，而是什么？', a: '20°W 和 160°E 组成的经线圈（避免把欧洲和非洲的一些国家分在两个半球）。' }
+,
+{"id": "add0", "s": "道法", "q": "遇到学习困难，如何处理？", "a": "先找出困难原因，再拆成小任务，必要时向老师或同学求助。"},
+{"id": "add1", "s": "道法", "q": "怎样尊重同学的差异？", "a": "认真倾听，不嘲笑他人，允许不同意见。"},
+{"id": "add2", "s": "道法", "q": "如何合理安排学习时间？", "a": "按优先级制定计划，留出休息和检查时间。"},
+{"id": "add3", "s": "道法", "q": "为什么要遵守公共规则？", "a": "维护公共秩序，保障他人和自己的权益。"},
+{"id": "add4", "s": "历史", "q": "秦统一六国是哪一年？", "a": "公元前221年。"},
+{"id": "add5", "s": "历史", "q": "西汉建立者是谁？", "a": "刘邦（汉高祖）。"},
+{"id": "add6", "s": "历史", "q": "丝绸之路在西汉时期的开通与哪位人物密切相关？", "a": "张骞。"},
+{"id": "add7", "s": "生物", "q": "细胞核有什么主要作用？", "a": "含有遗传物质，对细胞生命活动有重要调控作用。"},
+{"id": "add8", "s": "生物", "q": "绿色植物光合作用的主要原料是什么？", "a": "二氧化碳和水。"},
+{"id": "add9", "s": "生物", "q": "生态系统由哪些部分组成？", "a": "生物部分与非生物部分。"},
+{"id": "add10", "s": "生物", "q": "生物体的结构层次中，细胞分化形成什么？", "a": "组织。"},
+{"id": "add11", "s": "地理", "q": "纬度的起点是哪条线？", "a": "赤道，0°纬线。"},
+{"id": "add12", "s": "地理", "q": "经度的起点是哪条线？", "a": "本初子午线，0°经线。"},
+{"id": "add13", "s": "地理", "q": "地球自转的方向是什么？", "a": "自西向东。"},
+{"id": "add14", "s": "地理", "q": "等高线越密集，一般表示坡度怎样？", "a": "越陡。"}
+    ];
+
+    let minorReviewSet = new Set(readSaved('chuyi_minor_review'));
+    let customMinor = readSaved('chuyi_minor_custom');
+    let minorList = [];
+    let minorIdx = 0;
+    let minorOnlyReview = false;
+
+    function loadMinorCards() {
+      const sub = document.getElementById('minor-subject').value;
+      const all = [...DEFAULT_MINOR_CARDS, ...customMinor];
+      let filtered = sub === 'all' ? all : all.filter(c => c.s === sub);
+      if (minorOnlyReview) {
+        filtered = filtered.filter(c => minorReviewSet.has(c.id));
+      }
+      minorList = filtered;
+      minorIdx = 0;
+      renderMinorCard();
+      document.getElementById('btn-minor-review').textContent = `仅看未记住 (${minorReviewSet.size})`;
+    }
+
+    function renderMinorCard() {
+      const badge = document.getElementById('minor-badge');
+      const qEl = document.getElementById('minor-q');
+      const aEl = document.getElementById('minor-a');
+      aEl.classList.remove('shown');
+      if (!minorList.length) {
+        badge.textContent = '0 / 0';
+        qEl.textContent = minorOnlyReview ? '太棒了，当前没有标记为“未记住”的题目！' : '暂无题目，可点击上方导入重点。';
+        aEl.textContent = '';
+        return;
+      }
+      const c = minorList[minorIdx];
+      badge.textContent = `${c.s} · ${minorIdx + 1} / ${minorList.length}` + (minorReviewSet.has(c.id) ? ' · 需强化' : '');
+      qEl.textContent = c.q;
+      aEl.textContent = c.a;
+    }
+
+    function flipMinorCard() {
+      if (!minorList.length) return;
+      document.getElementById('minor-a').classList.toggle('shown');
+    }
+
+    function markMinor(remembered) {
+      if (!minorList.length) return;
+      const id = minorList[minorIdx].id;
+      if (remembered) minorReviewSet.delete(id);
+      else minorReviewSet.add(id);
+      saveSaved('chuyi_minor_review', [...minorReviewSet]);
+      if (minorOnlyReview) { loadMinorCards(); return; }
+      nextMinor();
+      document.getElementById('btn-minor-review').textContent = `仅看未记住 (${minorReviewSet.size})`;
+    }
+
+    function nextMinor() {
+      if (!minorList.length) return;
+      minorIdx = (minorIdx + 1) % minorList.length;
+      renderMinorCard();
+    }
+
+    function prevMinor() {
+      if (!minorList.length) return;
+      minorIdx = (minorIdx - 1 + minorList.length) % minorList.length;
+      renderMinorCard();
+    }
+
+    function toggleMinorNeedReview() {
+      minorOnlyReview = !minorOnlyReview;
+      document.getElementById('btn-minor-review').classList.toggle('btn-warn', minorOnlyReview);
+      loadMinorCards();
+    }
+
+    function saveCustomMinor() {
+      const raw = document.getElementById('minor-custom-input').value.trim();
+      if (!raw) return;
+      const list = raw.split('\n').map((line, i) => {
+        const parts = line.split('|');
+        return {
+          id: 'cm_' + Date.now() + '_' + i,
+          s: '自定义',
+          q: (parts[0] || '').trim(),
+          a: (parts[1] || '').trim()
+        };
+      }).filter(x => x.q && x.a);
+      if (!list.length) return;
+      customMinor = [...customMinor, ...list];
+      saveSaved('chuyi_minor_custom', customMinor);
+      document.getElementById('minor-subject').value = '自定义';
+      loadMinorCards();
+      toggleBox('minor-custom-box');
+    }
+
+    let mathProblems = [];
+    let mathSeconds = 0;
+    let mathTimerId = null;
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+    function fmtNum(n) {
+      return n < 0 ? `(${n})` : `${n}`;
+    }
+
+    function makeRationalProblem() {
+      const a = randInt(-12, 12) || 3;
+      const b = randInt(-9, 9) || -4;
+      const c = randInt(-6, 6) || 2;
+      const d = randInt(-15, 15);
+      const ans = a * b - c + d;
+      return {
+        q: `${fmtNum(a)} × ${fmtNum(b)} - ${fmtNum(c)} + ${fmtNum(d)} =`,
+        ans,
+        hint: `先算乘法 ${a}×${b}=${a * b}，再算 -${fmtNum(c)}+${fmtNum(d)}，结果 = ${ans}`
+      };
+    }
+
+    function makeEquationProblem() {
+      const x = randInt(-8, 10);
+      const a = randInt(2, 6);
+      const b = randInt(-9, 9) || 3;
+      const c = randInt(-8, 8);
+      const rhs = a * (x + b) + c;
+      const bStr = b >= 0 ? `+ ${b}` : `- ${Math.abs(b)}`;
+      const cStr = c >= 0 ? `+ ${c}` : `- ${Math.abs(c)}`;
+      return {
+        q: `${a}(x ${bStr}) ${cStr} = ${rhs}，求 x =`,
+        ans: x,
+        hint: `去括号得 ${a}x ${a * b >= 0 ? '+' : '-'} ${Math.abs(a * b)} ${cStr} = ${rhs}，移项合并得 ${a}x = ${a * x}，x = ${x}`
+      };
+    }
+
+    function makeAlgebraProblem() {
+      const a = randInt(-9, 9) || 4;
+      const b = randInt(-9, 9) || -3;
+      const c = randInt(-9, 9) || 5;
+      const ans = a - 2 * b + c;
+      return {
+        q: `化简 (${a}x²) - 2(${b}x²) + (${c}x²) 后，x² 的系数是 =`,
+        ans,
+        hint: `去括号得 ${a}x² ${-2 * b >= 0 ? '+' : '-'} ${Math.abs(-2 * b)}x² ${c >= 0 ? '+' : '-'} ${Math.abs(c)}x²，系数 = ${a} - 2×(${b}) + ${c} = ${ans}`
+      };
+    }
+
+    function startMathTimer() {
+      if (mathTimerId) clearInterval(mathTimerId);
+      mathSeconds = 0;
+      document.getElementById('math-timer').textContent = '用时：00:00';
+      mathTimerId = setInterval(() => {
+        mathSeconds++;
+        const m = String(Math.floor(mathSeconds / 60)).padStart(2, '0');
+        const s = String(mathSeconds % 60).padStart(2, '0');
+        document.getElementById('math-timer').textContent = `用时：${m}:${s}`;
+      }, 1000);
+    }
+
+    function generateMathSet() {
+      const type = document.getElementById('math-type').value;
+      const count = parseInt(document.getElementById('math-count').value, 10) || 5;
+      mathProblems = [];
+      for (let i = 0; i < count; i++) {
+        if (type === 'rational') mathProblems.push(makeRationalProblem());
+        else if (type === 'equation') mathProblems.push(makeEquationProblem());
+        else mathProblems.push(makeAlgebraProblem());
+      }
+      const box = document.getElementById('math-list');
+      box.innerHTML = '';
+      mathProblems.forEach((p, idx) => {
+        const row = document.createElement('div');
+        row.className = 'math-item';
+        row.innerHTML = `
+          <div class="math-q">${idx + 1}. ${p.q}</div>
+          <div class="row" style="margin:0;">
+            <input type="number" id="math-ans-${idx}" placeholder="输入整数答案" style="width:130px;" />
+            <span class="math-feedback" id="math-fb-${idx}"></span>
+          </div>
+        `;
+        box.appendChild(row);
+      });
+      document.getElementById('math-score').textContent = '做完点击“提交批改”';
+      startMathTimer();
+    }
+
+    function gradeMathSet() {
+      if (!mathProblems.length) return;
+      if (mathTimerId) clearInterval(mathTimerId);
+      let ok = 0;
+      mathProblems.forEach((p, idx) => {
+        const val = document.getElementById(`math-ans-${idx}`).value.trim();
+        const fb = document.getElementById(`math-fb-${idx}`);
+        if (val !== '' && Number(val) === p.ans) {
+          ok++;
+          fb.className = 'math-feedback ok-text';
+          fb.textContent = '✓ 正确';
+        } else {
+          fb.className = 'math-feedback err-text';
+          fb.textContent = `✗ 错 | ${p.hint}`;
+        }
+      });
+      document.getElementById('math-score').textContent = `得分：${ok} / ${mathProblems.length}（正确率 ${Math.round((ok / mathProblems.length) * 100)}%）`;
+    }
+
+    /* 苹果手机的 Safari 不支持 window.print()，点了没反应是系统限制，不是按钮坏了。
+       检测到苹果设备时，改成屏上打印预览，再教用户用系统分享菜单打印/存 PDF。 */
+    function isIOS() {
+      const ua = navigator.userAgent || '';
+      return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function showPrintPreview() {
+      const bar = document.getElementById('preview-bar-text');
+      if (bar) {
+        bar.textContent = isIOS()
+          ? '打印版已生成（苹果手机不支持直接打印）。请点浏览器顶部的“分享”按钮 → 选择“打印”，再点“存储到文件”即可存成 PDF。'
+          : '打印版已生成。点浏览器菜单里的“打印”，或按 Ctrl+P，即可打印或存成 PDF。';
+      }
+      document.body.classList.add('preview-mode');
+      window.scrollTo(0, 0);
+    }
+    function exitPrintPreview() {
+      document.body.classList.remove('preview-mode');
+      window.scrollTo(0, 0);
+    }
+    function doPrint() {
+      if (isIOS()) { showPrintPreview(); return; }
+      window.print();
+    }
+
+    function printEngSheet() {
+      if (!engCurrentList.length) return;
+      const half = Math.ceil(engCurrentList.length / 2);
+      const buildRows = (arr, offset) => arr.map((item, i) => `<tr><td style="width:28px;">${offset + i + 1}</td><td>${escHtml(item.m)}</td><td style="width:42%;"></td></tr>`).join('');
+      const leftRows = buildRows(engCurrentList.slice(0, half), 0);
+      const rightRows = buildRows(engCurrentList.slice(half), half);
+      const ansRows = engCurrentList.map((item, i) => `<span>${i + 1}. <strong>${escHtml(item.w)}</strong></span>`).join(' &nbsp;|&nbsp; ');
+      document.getElementById('print-area').innerHTML = `
+        <div class="p-title">初一英语纸质听写/默写卷（省纸两栏版 · 零屏幕）</div>
+        <div class="p-sub">日期：____月____日 &nbsp;&nbsp; 得分：____ / ${engCurrentList.length}（配合家长手机外放听写，孩子不碰手机）</div>
+        <div class="p-grid-2">
+          <table class="p-table"><thead><tr><th>#</th><th>中文提示</th><th>英文默写</th></tr></thead><tbody>${leftRows}</tbody></table>
+          ${rightRows ? `<table class="p-table"><thead><tr><th>#</th><th>中文提示</th><th>英文默写</th></tr></thead><tbody>${rightRows}</tbody></table>` : '<div></div>'}
+        </div>
+        <div class="p-cut">✂️ 沿此虚线向下折起或剪下（以下为家长核对答案区）</div>
+        <div class="p-ans-box">${ansRows}</div>
+      `;
+      doPrint();
+    }
+
+    function printMinorSheet() {
+      if (!minorList.length) return;
+      const qs = minorList.map((c, i) => `<div class="p-q"><strong>${i + 1}. [${escHtml(c.s)}] ${escHtml(c.q)}</strong><div class="p-line"></div></div>`).join('');
+      const ans = minorList.map((c, i) => `<div><strong>${i + 1}.</strong> ${escHtml(c.a)}</div>`).join('');
+      document.getElementById('print-area').innerHTML = `
+        <div class="p-title">初一小四门纸质抽背自测卷（省纸紧凑版）</div>
+        <div class="p-sub">日期：____月____日 &nbsp;&nbsp; 过关题数：____ / ${minorList.length}</div>
+        <div class="p-grid-2">${qs}</div>
+        <div class="p-cut">✂️ 沿此虚线折起或剪下（以下为家长核对答案区）</div>
+        <div class="p-ans-box">${ans}</div>
+      `;
+      doPrint();
+    }
+
+    function printMathSheet() {
+      if (!mathProblems.length) return;
+      const qs = mathProblems.map((p, i) => `
+        <div class="p-math-card">
+          <div class="p-math-q">${i + 1}. ${escHtml(p.q)} ______</div>
+          <div class="p-math-space"></div>
+        </div>
+      `).join('');
+      const ans = mathProblems.map((p, i) => `<div><strong>${i + 1}. 答案：${p.ans}</strong>（${escHtml(p.hint)}）</div>`).join('');
+      document.getElementById('print-area').innerHTML = `
+        <div class="p-title">初一数学每日纸质计算小测卷（省纸两栏版）</div>
+        <div class="p-sub">要求：框内写清去括号/移项过程，禁止使用计算器 &nbsp;|&nbsp; 日期：____月____日 &nbsp;|&nbsp; 得分：____ / ${mathProblems.length}</div>
+        <div class="p-grid-2">${qs}</div>
+        <div class="p-cut">✂️ 沿此虚线向后折起或剪下（以下为家长批改答案与步骤提示）</div>
+        <div class="p-ans-box">${ans}</div>
+      `;
+      doPrint();
+    }
+
+    initEngSelect();
+    loadMinorCards();
+    generateMathSet();
+    updateVoiceStatus();
+    /* 代码能运行就说明是在浏览器里打开，藏起顶部的“请用浏览器打开”提示；
+       若是在文件 App 预览里打开，代码不运行，提示会一直留着告诉用户怎么开。 */
+    (function () {
+      const jsTip = document.getElementById('js-required-tip');
+      if (jsTip) jsTip.style.display = 'none';
+    })();
+    /* 微信/QQ 里打开会屏蔽语音，直接提示用户换系统浏览器 */
+    (function () {
+      const ua = (navigator.userAgent || '').toLowerCase();
+      if (/micromessenger|qq\//.test(ua)) {
+        const tip = document.getElementById('wx-tip');
+        if (tip) tip.classList.remove('hidden');
+      }
+    })();
+  </script>
+</body>
+</html>
