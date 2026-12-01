@@ -538,7 +538,7 @@
     }
 
     /* ===== 手机语音引擎：解决手机上没声、播一半卡住的问题 ===== */
-    const TTS = { voices: [], voice: null, ready: false, unlocked: false, token: 0, audioCtx: null, primed: false };
+    const TTS = { voices: [], voice: null, ready: false, unlocked: false, token: 0, voicesChecked: false };
 
     function pickEnglishVoice(list) {
       if (!list.length) return null;
@@ -554,13 +554,18 @@
       return pool.find(v => /^en-us/i.test(v.lang || '')) || pool[0];
     }
 
+    function hasEnglishVoice() {
+      return !!(TTS.voice && /^en([-_]|$)/i.test(TTS.voice.lang || ''));
+    }
+
     function refreshVoices() {
       if (!('speechSynthesis' in window)) return;
       const list = window.speechSynthesis.getVoices() || [];
-      if (!list.length) return;
+      if (!list.length) { TTS.voicesChecked = true; updateVoiceStatus(); return; }
       TTS.voices = list;
       TTS.voice = pickEnglishVoice(list);
       TTS.ready = true;
+      TTS.voicesChecked = true;
       updateVoiceStatus();
     }
 
@@ -572,37 +577,27 @@
         return;
       }
       if (!TTS.ready) {
-        el.textContent = '正在加载本机英语语音…（若一直无声，请在系统设置中下载英语语音包）';
+        if (TTS.voicesChecked) {
+          el.textContent = '本机没有英语语音，已自动改用在线发音（需联网）。点“测试语音”先试一声。';
+        } else {
+          el.textContent = '正在加载本机英语语音…（若一直无声，请在系统设置中下载英语语音包）';
+        }
         return;
       }
-      el.textContent = '语音就绪：' + (TTS.voice ? (TTS.voice.name + '（' + TTS.voice.lang + '）') : '系统默认英语语音') + '（共 ' + TTS.voices.length + ' 个语音）。点“测试语音”先试一声。';
+      if (!hasEnglishVoice()) {
+        el.textContent = '本机没有英语语音，已自动改用在线发音（需联网）。点“测试语音”先试一声。';
+        return;
+      }
+      el.textContent = '语音就绪：' + (TTS.voice ? (TTS.voice.name + '（' + TTS.voice.lang + '）') : '系统默认英语语音') + '。点“测试语音”先试一声。';
     }
 
-    /* 苹果手机要求：第一次出声必须由手指点按触发。除了让语音引擎先取消一次，
-       再用一个极短的无声音频把系统音频会话真正“点亮”，否则异步播经常没声。 */
-    function primeAudio() {
-      if (TTS.primed) return;
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        if (!TTS.audioCtx) TTS.audioCtx = new AC();
-        if (TTS.audioCtx.state === 'suspended') TTS.audioCtx.resume();
-        const osc = TTS.audioCtx.createOscillator();
-        const gain = TTS.audioCtx.createGain();
-        gain.gain.value = 0.0001;
-        osc.connect(gain); gain.connect(TTS.audioCtx.destination);
-        osc.start(); osc.stop(TTS.audioCtx.currentTime + 0.05);
-        TTS.primed = true;
-      } catch (e) {}
-    }
-
+    /* 苹果手机要求：第一次出声必须由手指点按触发，且要先“解锁” */
     function unlockSpeech() {
       if (!('speechSynthesis' in window)) return;
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
         if (!TTS.unlocked) { TTS.unlocked = true; window.speechSynthesis.cancel(); }
       } catch (e) {}
-      primeAudio();
     }
     document.addEventListener('pointerdown', unlockSpeech, { passive: true });
     document.addEventListener('touchstart', unlockSpeech, { passive: true });
@@ -612,58 +607,39 @@
       refreshVoices();
       setTimeout(refreshVoices, 800);
       setTimeout(refreshVoices, 2500);
-      /* 苹果上语音表有时要等一次 speak 才会出来：先空播一次触发加载 */
-      setTimeout(() => { try { if (!TTS.ready) window.speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {} }, 1200);
     }
 
-    /* 等语音表加载好再播：苹果上语音表没出来就播，经常直接丢音且不报错 */
-    function waitVoices(ms) {
-      return new Promise((resolve) => {
-        if (TTS.ready) { resolve(true); return; }
-        refreshVoices();
-        if (TTS.ready) { resolve(true); return; }
-        const t0 = Date.now();
-        const iv = setInterval(() => {
-          refreshVoices();
-          if (TTS.ready || Date.now() - t0 > ms) { clearInterval(iv); resolve(TTS.ready); }
-        }, 200);
-      });
+    /* 在线发音兜底：华为等没有谷歌服务的手机常无英语语音，系统语音播不出声时改走在线读音 */
+    function speakViaAudio(text, done) {
+      let finished = false;
+      const finish = (ok) => { if (finished) return; finished = true; if (done) done(ok); };
+      try {
+        const audio = new Audio('https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(text) + '&type=2');
+        const watchdog = setTimeout(() => { try { audio.pause(); } catch (e) {} finish(false); }, 9000);
+        audio.onended = () => { clearTimeout(watchdog); finish(true); };
+        audio.onerror = () => { clearTimeout(watchdog); finish(false); };
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => { clearTimeout(watchdog); finish(false); });
+      } catch (e) { finish(false); }
     }
 
-    /* 一次只播一句：苹果排队播经常丢音，onend 不触发还会卡死，用看门狗兜底；
-       超时没出声就重刷一次语音表、换新句子对象再试一次 */
+    /* 一次只播一句：苹果排队播经常丢音，onend 不触发还会卡死，用看门狗兜底 */
     function speakOne(text, done) {
       let finished = false;
       const finish = (ok) => { if (finished) return; finished = true; if (done) done(ok); };
-      if (!('speechSynthesis' in window)) { finish(false); return; }
+      /* 本机没有英语语音时直接走在线发音，不走系统语音 */
+      if (!('speechSynthesis' in window) || !hasEnglishVoice()) { speakViaAudio(text, finish); return; }
       unlockSpeech();
-      waitVoices(2500).then(() => {
-        if (finished) return;
-        const maxWait = Math.max(4000, text.length * 600 + 2000);
-        let tried = false;
-        const attempt = () => {
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'en-US';
-          utter.rate = 0.88;
-          utter.pitch = 1;
-          utter.volume = 1;
-          if (TTS.voice) utter.voice = TTS.voice;
-          const watchdog = setTimeout(() => {
-            try { window.speechSynthesis.cancel(); } catch (e) {}
-            if (!tried) {
-              tried = true;
-              refreshVoices();
-              setTimeout(attempt, 120);
-            } else {
-              finish(false);
-            }
-          }, maxWait);
-          utter.onend = () => { clearTimeout(watchdog); finish(true); };
-          utter.onerror = () => { clearTimeout(watchdog); finish(false); };
-          try { window.speechSynthesis.speak(utter); } catch (e) { clearTimeout(watchdog); finish(false); }
-        };
-        attempt();
-      });
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.88;
+      utter.pitch = 1;
+      if (TTS.voice) utter.voice = TTS.voice;
+      const maxWait = Math.max(4000, text.length * 600 + 2000);
+      let watchdog = setTimeout(() => { try { window.speechSynthesis.cancel(); } catch (e) {} if (!finished) speakViaAudio(text, finish); }, maxWait);
+      utter.onend = () => { clearTimeout(watchdog); finish(true); };
+      utter.onerror = () => { clearTimeout(watchdog); if (!finished) speakViaAudio(text, finish); };
+      try { window.speechSynthesis.speak(utter); } catch (e) { clearTimeout(watchdog); if (!finished) speakViaAudio(text, finish); }
     }
 
     function speakText(text, times) {
@@ -686,7 +662,7 @@
           speakOne(text, (ok) => {
             if (myToken !== TTS.token) return;
             if (!ok && n === 1) {
-              tip.textContent = '没有听到声音？请检查手机是否静音，并确认系统已安装英语语音；也可点“测试语音”再试。';
+              tip.textContent = '没有听到声音？请检查手机是否静音，并确认网络正常（在线发音需联网）；也可点“测试语音”再试。';
             }
             setTimeout(step, 150);
           });
@@ -705,11 +681,9 @@
       refreshVoices();
       tip.textContent = '正在测试语音，请注意听…';
       speakOne('greet', (ok) => {
-        if (ok) {
-          tip.textContent = '语音正常，你刚才听到的是 greet。没听到请检查静音键和音量。';
-        } else {
-          tip.textContent = '没有出声（本机找到 ' + TTS.voices.length + ' 个语音）。请先检查：1）手机左侧静音键是不是拨到了静音；2）音量调大；3）是不是在微信里打开的（微信里没有声音，要点右上角“···”选“在浏览器打开”）。如果都对还是没声，把这行字念给我，我再改。';
-        }
+        tip.textContent = ok
+          ? '语音正常，你刚才听到的是 greet。没听到请检查静音键和音量。'
+          : '没有出声：在线发音也没播出来，请检查网络和手机音量，或换系统浏览器再试。';
         updateVoiceStatus();
       });
     }
